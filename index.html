@@ -137,6 +137,16 @@ td.act,.acts{white-space:nowrap}
 @media(min-width:900px){.shapes{order:0;width:auto}}
 @media(max-width:520px){.glass{padding:16px;border-radius:22px}th,td{padding:9px 7px;font-size:13px}.hero{min-height:250px}}
 
+/* Directional rolling score animation for swipe and wheel gestures. */
+.side b.roll-up{animation:scoreRollUp .28s cubic-bezier(.2,.75,.25,1)}
+.side b.roll-down{animation:scoreRollDown .28s cubic-bezier(.2,.75,.25,1)}
+@keyframes scoreRollUp{from{transform:translateY(55%);opacity:.15}to{transform:translateY(0);opacity:1}}
+@keyframes scoreRollDown{from{transform:translateY(-55%);opacity:.15}to{transform:translateY(0);opacity:1}}
+.stage{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}.stage:after{content:"TAP TO FLIP";display:block;margin-top:12px;text-align:center;color:var(--mu);font-size:10px;font-weight:800;letter-spacing:.12em}
+.stage:focus-visible{outline:3px solid var(--ac);outline-offset:6px;border-radius:20px}
+/* Scoring panels capture vertical gestures for score adjustment on touch devices. */
+.board .side { touch-action: none; }
+
 /* ---------- Responsive compatibility: Android, iOS and desktop ---------- */
 html {
   -webkit-text-size-adjust: 100%;
@@ -525,6 +535,17 @@ html, body {
   .prog ul { width: 100%; }
 }
 
+
+/* Android-friendly report cards: newest submitted matches first */
+.report-list{display:grid;gap:12px}
+.report-match{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--row)}
+.report-team{min-width:0;font-weight:750;overflow-wrap:anywhere}
+.report-team:first-child{grid-column:1;text-align:center;justify-self:center}.report-team:nth-child(3){grid-column:3;text-align:center;justify-self:center}.report-score{grid-column:2;grid-row:1;justify-self:center}
+.report-score{display:flex;align-items:center;gap:8px;font-size:22px;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
+.report-meta{grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;color:var(--mu);font-size:11px}
+.report-score .winner{color:var(--win)}
+@media(max-width:600px){.report-match{padding:12px 10px;gap:7px}.report-score{font-size:20px;gap:5px}.report-team{font-size:13px}.report-meta{font-size:10px}}
+
 </style>
 </head>
 <body>
@@ -559,9 +580,8 @@ html, body {
     <div class="glass banner" id="dBan"></div>
     <div class="glass"><h3>Coin toss</h3>
       <div class="tossbox">
-        <div class="stage"><div class="cw" id="cw"><div class="coin" id="coin"><div class="face">H<small>HEADS</small></div><div class="face t">T<small>TAILS</small></div></div></div><div class="sh" id="sh"></div></div>
-        <div><div class="res" id="res">Tap flip to toss</div><div class="seg" id="tCall"></div>
-          <div class="row" style="margin-top:12px"><button class="btn pri" id="flipBtn" onclick="flip()">Flip coin</button></div><div class="hist" id="hToss"></div></div>
+        <div class="stage" id="tossTap" role="button" tabindex="0" aria-label="Tap the coin to flip"><div class="cw" id="cw"><div class="coin" id="coin"><div class="face">H<small>HEADS</small></div><div class="face t">T<small>TAILS</small></div></div></div><div class="sh" id="sh"></div></div>
+        <div><div class="res" id="res">Tap the coin to toss</div><div class="seg" id="tCall"></div></div>
       </div>
     </div>
   </div>
@@ -606,11 +626,11 @@ html, body {
 <div class="board" id="board">
   <div class="bh"><span id="bInfo"></span><span class="live" id="live"><i></i>LIVE <b id="tm">00:00</b></span><button class="ib" onclick="closeBoard()" aria-label="Close" data-i="x"></button></div>
   <div class="bp rect" id="bp">
-    <div class="side L" id="sL" onclick="tap(0)"><small id="nL"></small><b id="vL">0</b></div>
+    <div class="side L" id="sL" onclick="tap(0)" role="button" tabindex="0" aria-label="Left team: tap or swipe up to add a point, swipe down to subtract"><small id="nL"></small><b id="vL">0</b></div>
     <div class="vs">VS</div>
-    <div class="side R" id="sR" onclick="tap(1)"><small id="nR"></small><b id="vR">0</b></div>
+    <div class="side R" id="sR" onclick="tap(1)" role="button" tabindex="0" aria-label="Right team: tap or swipe up to add a point, swipe down to subtract"><small id="nR"></small><b id="vR">0</b></div>
   </div>
-  <p class="hint">Tap the team shape to add a point</p>
+  <p class="hint">Tap or swipe up to add a point · Swipe down to subtract a point</p>
   <div class="bf">
     <button class="btn" onclick="undo()"><span data-i="undo"></span> Undo</button>
     <button class="btn pri" onclick="boardSubmit()"><span data-i="check"></span> Submit match</button>
@@ -624,9 +644,9 @@ html, body {
 <script>
 const $=i=>document.getElementById(i),
 esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])),
-KEY="ssm_v2",TKEY="ssm_toss",MAX=20,TTL=6*36e5,TYPES=["SW","SM","DW","DM","DMX"],
+KEY="ssm_v2",MAX=20,TTL=6*36e5,TYPES=["SW","SM","DW","DM","DMX"],
 t24=()=>new Date().toLocaleTimeString("en-GB",{hour12:false}),nm=k=>(S.n[k]||"").trim();
-let S={cat:"captain",limit:16,type:"SW",shape:"rect",n:{}},M=[],T=[],call=null,rot=0,busy=false;
+let S={cat:"captain",limit:16,type:"SW",shape:"rect",n:{}},M=[],call=null,rot=0,busy=false;
 
 const P={bolt:'<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',
 grid:'<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
@@ -654,7 +674,7 @@ function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");cle
 function save(){try{localStorage.setItem(KEY,JSON.stringify({at:Date.now(),S,M}))}catch(e){}}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||"null");
   if(d&&Date.now()-d.at<TTL){S={...S,...d.S};M=d.M||[]}else localStorage.removeItem(KEY);
-  T=JSON.parse(localStorage.getItem(TKEY)||"[]")}catch(e){}
+}catch(e){}
   S.shape="rect"; save();}
 
 /* ---------- NAV + THEME ---------- */
@@ -726,6 +746,11 @@ function boardHTML(L=M){
   return `<div class="bd">${b.map(x=>`<div><span>${esc(x.n)}</span><i><u style="width:${x.p/max*100}%"></u></i><b>${x.p} pts · ${x.w}/${x.g} won</b></div>`).join("")}</div>`;
 }
 const cards=act=>!M.length?empty:groups().map((l,i)=>{const f=l[0];return `<div class="scg"><h4><span>${ic("trophy")} Scorecard ${i+1} · ${esc(f.a)} vs ${esc(f.b)}</span>${act?`<span class="acts"><button class="ib2" aria-label="Edit names" onclick="editG(${f.g})">${ic("edit")}</button><button class="ib2 dg" aria-label="Delete scorecard" onclick="delG(${f.g})">${ic("trash")}</button></span>`:`<em>${l.length} match${l.length>1?"es":""}</em>`}</h4>${tbl(l,act)}${boardHTML(l)}</div>`}).join("");
+function reportCards(){
+  if(!M.length)return empty;
+  const recent=[...M].reverse();
+  return `<div class="report-list">${recent.map(m=>`<article class="report-match"><div class="report-team">${esc(m.a)}</div><div class="report-score"><span class="${m.s1>m.s2?"winner":""}">${m.s1}</span><span>–</span><span class="${m.s2>m.s1?"winner":""}">${m.s2}</span></div><div class="report-team">${esc(m.b)}</div><div class="report-meta"><span>Scorecard ${scNo(m.g)} · Match ${m.no} · ${esc(m.type)}</span><span>${esc(m.time)}</span></div></article>`).join("")}</div>`;
+}
 const tile=(i,v,l,t)=>`<div class="tile t${t}"><i>${ic(i)}</i><div><b>${v}</b><small>${l}</small></div></div>`;
 function renderAll(){
   const gs=groups(),last=gs[gs.length-1]||[],b=board(last),all=board(),pts=M.reduce((s,m)=>s+m.s1+m.s2,0),n=last.length,pct=Math.min(n/MAX,1);
@@ -737,7 +762,7 @@ function renderAll(){
   const top=all.slice(0,6),mx=Math.max(...top.map(x=>x.p),1);
   $("bars").innerHTML=top.length?top.map((x,i)=>`<div class="bc"><b>${x.p}</b><div class="bw"><i class="c${i%4}" style="height:${Math.max(x.p/mx*100,4)}%"></i></div><span>${esc(x.n)}</span></div>`).join(""):empty;
   $("mTable").innerHTML=cards(true);$("mCount").textContent=M.length;
-  $("exportArea").innerHTML=`<h2>${ic("trophy")} Sports Match Scorecard</h2><p class="sub">${gs.length} scorecard(s) · ${M.length} match(es) · Last submitted ${M.length?esc(M[M.length-1].time):"--:--:--"}</p>${cards(false)}`;
+  $("exportArea").innerHTML=`<h2>${ic("trophy")} Sports Match Scorecard</h2><p class="sub">${gs.length} scorecard(s) · ${M.length} match(es) · Last submitted ${M.length?esc(M[M.length-1].time):"--:--:--"}</p>${reportCards()}`;
   renderNext();renderToss();
 }
 
@@ -801,32 +826,25 @@ function clearAll(){
 
 /* ---------- COIN TOSS ---------- */
 const rnd=()=>crypto.getRandomValues(new Uint32Array(1))[0]/4294967296;
-/* secure random; after two identical results in a row the same side is usually swapped out, and a fourth in a row never happens */
-function pick(){
-  let r=rnd()<.5?"Heads":"Tails";const a=T[0]&&T[0].r;
-  if(a&&T[1]&&T[1].r==a&&r==a&&rnd()<(T[2]&&T[2].r==a?1:.9))r=a=="Heads"?"Tails":"Heads";
-  return r;
-}
+function pick(){return rnd()<.5?"Heads":"Tails"}
 function flip(){
-  if(busy)return;busy=true;$("flipBtn").disabled=true;
-  const r=pick(),w=$("cw"),s=$("sh"),d=2200+Math.floor(rnd()*1100),spins=5+Math.floor(rnd()*5);
+  if(busy)return;busy=true;
+  const r=pick(),w=$("cw"),sh=$("sh"),d=2200+Math.floor(rnd()*1100),spins=5+Math.floor(rnd()*5);
   rot=Math.ceil(rot/360)*360+spins*360+(r=="Tails"?180:0);
   $("res").className="res";$("res").textContent="Flipping…";
-  [w,s].forEach(e=>{e.style.setProperty("--d",d+"ms");e.style.setProperty("--hh",-(80+Math.floor(rnd()*50))+"px");e.classList.remove("fl");void e.offsetWidth;e.classList.add("fl")});
+  [w,sh].forEach(e=>{e.style.setProperty("--d",d+"ms");e.style.setProperty("--hh",-(80+Math.floor(rnd()*50))+"px");e.classList.remove("fl");void e.offsetWidth;e.classList.add("fl")});
   $("coin").style.transitionDuration=d+"ms";$("coin").style.transform=`rotateY(${rot}deg)`;
   setTimeout(()=>{
-    busy=false;$("flipBtn").disabled=false;
+    busy=false;
     let t=r.toUpperCase()+"!";if(call)t+=call==r?" You won the toss":" You lost the toss";
     $("res").textContent=t;$("res").className="res show";
-    T.unshift({r,call,time:t24()});T=T.slice(0,10);
-    try{localStorage.setItem(TKEY,JSON.stringify(T))}catch(e){}
-    renderToss();
   },d+100);
 }
 function renderToss(){
   seg("tCall",[["Heads","Heads"],["Tails","Tails"]],call,v=>{call=call==v?null:v;renderToss()});
-  $("hToss").innerHTML=T.map(x=>`<span>${x.r}${x.call?(x.call==x.r?" ✔":" ✘"):""} · ${esc(x.time)}</span>`).join("");
 }
+$("tossTap").addEventListener("click",flip);
+$("tossTap").addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();flip()}});
 
 /* ---------- FULL-SCREEN SCORING ---------- */
 let bv=[0,0],hist=[],t0=0,acc=0,paused=false,iv=null;
@@ -851,12 +869,68 @@ function pause(){if(paused){t0=Date.now();paused=false}else{acc+=Date.now()-t0;p
 function tap(i){
   if(paused)return toast("Paused. Press Resume to continue.");
   if(bv[i]>=S.limit)return toast("Limit of "+S.limit+" reached.");
-  bv[i]++;hist.push(i);drawBoard(i);if(navigator.vibrate)navigator.vibrate(12);
+  bv[i]++;hist.push({i,delta:1});drawBoard(i);if(navigator.vibrate)navigator.vibrate(12);
 }
-function undo(){const i=hist.pop();if(i===undefined)return toast("Nothing to undo.");bv[i]--;drawBoard(i)}
-function drawBoard(p){[0,1].forEach(i=>{
+function changeScore(i,delta){
+  if(paused)return toast("Paused. Press Resume to continue.");
+  const next=Math.max(0,Math.min(S.limit,bv[i]+delta));
+  if(next===bv[i])return toast(delta>0?"Limit of "+S.limit+" reached.":"Score is already zero.");
+  const actual=next-bv[i];bv[i]=next;hist.push({i,delta:actual});drawBoard(i,actual);
+  if(navigator.vibrate)navigator.vibrate(10);
+}
+function undo(){const h=hist.pop();if(h===undefined)return toast("Nothing to undo.");const i=typeof h==="number"?h:h.i,delta=typeof h==="number"?1:h.delta;bv[i]=Math.max(0,Math.min(S.limit,bv[i]-delta));drawBoard(i,-delta)}
+function drawBoard(p,direction){[0,1].forEach(i=>{
   const e=$(i?"vR":"vL");e.textContent=bv[i];$(i?"sR":"sL").classList.toggle("max",bv[i]==S.limit);
-  if(i===p){e.classList.remove("pop");void e.offsetWidth;e.classList.add("pop")}})}
+  if(i===p){e.classList.remove("pop","roll-up","roll-down");void e.offsetWidth;
+    if(direction>0)e.classList.add("roll-up");else if(direction<0)e.classList.add("roll-down");else e.classList.add("pop");
+  }
+})}
+// Drag/scroll over a team panel adjusts multiple points according to gesture distance.
+// A longer drag or stronger wheel scroll changes more points in one continuous gesture.
+const scoreGestures=new Map();let suppressScoreTap=false,suppressTapTimer=null;
+const DRAG_PX_PER_POINT=18, WHEEL_PX_PER_POINT=36;
+const wheelRemainders=[0,0];
+function suppressTapAfterGesture(){
+  suppressScoreTap=true;clearTimeout(suppressTapTimer);
+  suppressTapTimer=setTimeout(()=>suppressScoreTap=false,500);
+}
+[0,1].forEach(i=>{
+  const panel=$(i?"sR":"sL");
+  panel.addEventListener("pointerdown",e=>{
+    if(e.pointerType==="mouse"&&e.button!==0)return;
+    scoreGestures.set(i,{x:e.clientX,y:e.clientY,lastSteps:0});
+  });
+  panel.addEventListener("pointermove",e=>{
+    const start=scoreGestures.get(i);if(!start)return;
+    const dx=e.clientX-start.x,dy=e.clientY-start.y;
+    if(Math.abs(dy)>Math.abs(dx)*1.15){
+      const steps=Math.trunc(Math.abs(dy)/DRAG_PX_PER_POINT);
+      const signed=dy<0?steps:-steps;
+      const delta=signed-start.lastSteps;
+      if(delta){changeScore(i,delta);start.lastSteps=signed;suppressTapAfterGesture();}
+    }
+  });
+  panel.addEventListener("pointerup",()=>{
+    const start=scoreGestures.get(i);scoreGestures.delete(i);
+    if(start&&start.lastSteps!==0)suppressTapAfterGesture();
+  });
+  panel.addEventListener("pointercancel",()=>scoreGestures.delete(i));
+  panel.addEventListener("wheel",e=>{
+    e.preventDefault();
+    wheelRemainders[i]+=e.deltaY;
+    const steps=Math.trunc(Math.abs(wheelRemainders[i])/WHEEL_PX_PER_POINT);
+    if(steps){const direction=wheelRemainders[i]<0?1:-1;changeScore(i,direction*steps);wheelRemainders[i]-=Math.sign(wheelRemainders[i])*steps*WHEEL_PX_PER_POINT;}
+  },{passive:false});
+  panel.addEventListener("keydown",e=>{
+    if(e.key==="ArrowUp"){e.preventDefault();changeScore(i,1)}
+    if(e.key==="ArrowDown"){e.preventDefault();changeScore(i,-1)}
+    if(e.key==="Enter"||e.key===" "){e.preventDefault();tap(i)}
+  });
+});
+// Prevent the click generated after a swipe from also adding a point.
+["sL","sR"].forEach(id=>$(id).addEventListener("click",e=>{
+  if(suppressScoreTap){e.stopImmediatePropagation();suppressScoreTap=false;clearTimeout(suppressTapTimer)}
+},true));
 function boardSubmit(){
   if(!guard())return;
   if(!bv[0]&&!bv[1])return toast("Score something first.");
